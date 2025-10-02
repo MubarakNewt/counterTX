@@ -1,0 +1,153 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Counter — Connect & Increment</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <style>
+    body { font-family: Inter, system-ui, Arial; padding: 24px; max-width: 720px; margin: auto; }
+    button { padding: 8px 12px; margin: 8px 0; }
+    .card { border: 1px solid #eee; padding: 16px; border-radius: 8px; margin-top: 12px; }
+    .muted { color: #666; font-size: 0.9rem; }
+    pre { background:#f7f7f7; padding:10px; border-radius:6px; overflow:auto; }
+  </style>
+</head>
+<body>
+  <h2>Counter — Connect Wallet & Increment</h2>
+
+  <div>
+    <label>Contract address: <input id="contractAddress" value="0x4a8AEd5b9153F5F9A70B29e53bB40fdC4FcB78ff" style="width:100%"></label>
+  </div>
+
+  <div class="card">
+    <button id="connectBtn">Connect Wallet</button>
+    <div id="addr" class="muted">Not connected</div>
+    <div id="bal" class="muted"></div>
+  </div>
+
+  <div class="card">
+    <button id="readBtn">Read number()</button>
+    <button id="incBtn">Call increment()</button>
+    <button id="setBtn">Set number to 42</button>
+    <div id="result" class="muted"></div>
+    <pre id="log"></pre>
+  </div>
+
+  <!-- ✅ use the proper UMD build -->
+  <script src="https://cdn.jsdelivr.net/npm/ethers@6.8.0/dist/ethers.umd.min.js"></script>
+
+  <script>
+    const connectBtn = document.getElementById('connectBtn');
+    const addrEl = document.getElementById('addr');
+    const balEl = document.getElementById('bal');
+    const readBtn = document.getElementById('readBtn');
+    const incBtn = document.getElementById('incBtn');
+    const setBtn = document.getElementById('setBtn');
+    const result = document.getElementById('result');
+    const log = document.getElementById('log');
+    const contractInput = document.getElementById('contractAddress');
+
+    // Minimal ABI for Counter
+    const ABI = [
+      "function number() view returns (uint256)",
+      "function increment()",
+      "function setNumber(uint256)"
+    ];
+
+    let provider, signer, contract;
+
+    function logLine(...args) {
+      log.textContent = (log.textContent ? log.textContent + "\n" : "") + args.join(" ");
+      log.scrollTop = log.scrollHeight;
+    }
+
+    async function connect() {
+      if (!window.ethereum) {
+        alert("No wallet detected. Install MetaMask or another Web3 wallet.");
+        return;
+      }
+      try {
+        await window.ethereum.request({ method: "eth_requestAccounts" });
+
+        provider = new ethers.BrowserProvider(window.ethereum);
+        signer = await provider.getSigner();
+        const address = await signer.getAddress();
+        addrEl.textContent = "Connected: " + address;
+        logLine("Connected:", address);
+
+        const bal = await provider.getBalance(address);
+        balEl.textContent = "Balance: " + ethers.formatEther(bal) + " ETH";
+
+        const addr = contractInput.value.trim();
+        contract = new ethers.Contract(addr, ABI, signer);
+      } catch (err) {
+        console.error(err);
+        logLine("Error connecting:", err.message || err);
+      }
+    }
+
+    async function readNumber() {
+      try {
+        const addr = contractInput.value.trim();
+        const readProvider = provider ?? new ethers.JsonRpcProvider("https://mainnet.base.org");
+        const readContract = new ethers.Contract(addr, ABI, readProvider);
+        const n = await readContract.number();
+        result.textContent = "number() → " + n.toString();
+        logLine("Read:", n.toString());
+      } catch (err) {
+        console.error(err);
+        logLine("Read error:", err.message || err);
+      }
+    }
+
+    async function doIncrement() {
+      if (!contract) {
+        alert("Connect your wallet first.");
+        return;
+      }
+      try {
+        logLine("Sending increment() transaction...");
+        const tx = await contract.increment();
+        logLine("Tx sent:", tx.hash);
+        result.textContent = "Tx sent: " + tx.hash;
+        const receipt = await tx.wait();
+        logLine("Tx mined in block", receipt.blockNumber);
+        result.textContent = "Mined in block " + receipt.blockNumber + " (tx: " + tx.hash + ")";
+      } catch (err) {
+        console.error(err);
+        logLine("Tx error:", err.message || err);
+      }
+    }
+
+    async function doSet() {
+      if (!contract) {
+        alert("Connect your wallet first.");
+        return;
+      }
+      try {
+        logLine("Calling setNumber(42)...");
+        const tx = await contract.setNumber(42);
+        logLine("Tx sent:", tx.hash);
+        result.textContent = "Tx sent: " + tx.hash;
+        const receipt = await tx.wait();
+        logLine("Tx mined in block", receipt.blockNumber);
+        result.textContent = "Mined in block " + receipt.blockNumber;
+      } catch (err) {
+        console.error(err);
+        logLine("Tx error:", err.message || err);
+      }
+    }
+
+    connectBtn.onclick = connect;
+    readBtn.onclick = readNumber;
+    incBtn.onclick = doIncrement;
+    setBtn.onclick = doSet;
+
+    (async () => {
+      if (window.ethereum && (await window.ethereum.request({ method: 'eth_accounts' })).length) {
+        await connect();
+      }
+    })();
+  </script>
+</body>
+</html>
